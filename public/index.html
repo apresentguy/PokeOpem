@@ -598,7 +598,8 @@
 
   function cardFilename(num, name, setId = currentSet) {
     const set = SET_INFO[setId];
-    const safeName = name.replace(/ /g, '_');
+    const fileName = setId === 'jungle' ? name.toLowerCase() : name;
+    const safeName = fileName.replace(/ /g, '_');
     return encodeURI(`${set.dir}/${num}_${safeName}_${set.suffix}.jpg`).replace(/'/g, '%27');
   }
 
