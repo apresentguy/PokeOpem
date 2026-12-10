@@ -448,7 +448,7 @@
 <body>
 
 <header>
-  <h1>Pokémon TCG — Base Set</h1>
+  <h1>Pokémon TCG</h1>
   <p>Pack Opener</p>
 </header>
 
@@ -473,24 +473,9 @@
 
   <!-- SCREEN 1: Pick a pack -->
   <section id="pack-select">
+    <div class="set-tabs" id="set-switch"></div>
     <h2>Choose a pack to open</h2>
-    <div class="pack-grid">
-      <button class="pack-choice" onclick="startOpening('Blastoise')">
-        <img src="Base%20Set/BlastoisePack_BS.png" alt="Blastoise Pack"
-             onerror="this.style.background='#1a1b25';this.style.height='220px'">
-        <span>Blastoise</span>
-      </button>
-      <button class="pack-choice" onclick="startOpening('Charizard')">
-        <img src="Base%20Set/CharizardPack_BS.png" alt="Charizard Pack"
-             onerror="this.style.background='#1a1b25';this.style.height='220px'">
-        <span>Charizard</span>
-      </button>
-      <button class="pack-choice" onclick="startOpening('Venusaur')">
-        <img src="Base%20Set/VenusaurPack_BS.png" alt="Venusaur Pack"
-             onerror="this.style.background='#1a1b25';this.style.height='220px'">
-        <span>Venusaur</span>
-      </button>
-    </div>
+    <div class="pack-grid" id="pack-grid"></div>
   </section>
 
   <!-- SCREEN 2: Reveal cards one by one -->
@@ -590,10 +575,81 @@
   const PACK_MAP = {};   // 'blastoise' -> relative path
   const encPath = p => p.split('/').map(encodeURIComponent).join('/');
 
-  function cardFilename(num, name) {
-    if (FILE_MAP[num]) return encPath(FILE_MAP[num]);
-    const safeName = name.replace(/[♀♂]/g, '').replace(/[^a-zA-Z0-9_\- ']/g, '').trim().replace(/ /g, '_');
-    return encodeURI(`${CARD_DIR}${num}_${safeName}_BS.jpg`).replace(/'/g, '%27');
+  let currentSet = 'base';
+
+  const SET_INFO = {
+    base:   { name: 'Base Set', dir: 'Base Set', suffix: 'BS', packs: ['Blastoise', 'Charizard', 'Venusaur'] },
+    jungle: { name: 'Jungle',   dir: 'Jungle',   suffix: 'JN', packs: ['Flareon', 'Scyther', 'Wigglytuff'] }
+  };
+
+  // 1–16 holos, 17–32 non-holo versions of the same, 33–48 uncommons, 49–64 commons
+  const JUNGLE_HOLOS = ['Clefable','Electrode','Flareon','Jolteon','Kangaskhan','mr.mime','Nidoqueen','Pidgeot',
+    'Pinsir','Scyther','Snorlax','Vaporeon','Venomoth','Victreebel','Vileplume','Wigglytuff'];
+  const JUNGLE_CARDS = [
+    ...JUNGLE_HOLOS, ...JUNGLE_HOLOS,
+    'Butterfree','Dodrio','Exeggutor','Fearow','Gloom','Lickitung','Marowak','Nidorina',
+    'Parasect','Persian','Primeape','Rapidash','Rhydon','Seaking','Tauros','Weepinbell',
+    'Bellsprout','Cubone','Eevee','Exeggcute','Goldeen','Jigglypuff','Mankey','Meowth',
+    'Nidoran','Oddish','Paras','Pikachu','Rhyhorn','Spearow','Venonat','pokeball'
+  ].map((name, i) => {
+    const labels = { 'mr.mime': 'Mr. Mime', Nidoran: 'Nidoran ♀', pokeball: 'Poké Ball' };
+    return { n: i + 1, name, label: labels[name] };
+  });
+
+  function cardFilename(num, name, setId = currentSet) {
+    const set = SET_INFO[setId];
+    const safeName = name.replace(/ /g, '_');
+    return encodeURI(`${set.dir}/${num}_${safeName}_${set.suffix}.jpg`).replace(/'/g, '%27');
+  }
+
+  function renderPacks() {
+    const set = SET_INFO[currentSet];
+
+    const tabs = document.getElementById('set-switch');
+    tabs.innerHTML = '';
+    Object.keys(SET_INFO).forEach(id => {
+      const b = document.createElement('button');
+      b.className = 'set-tab' + (id === currentSet ? ' active' : '');
+      b.textContent = SET_INFO[id].name;
+      b.onclick = () => { currentSet = id; renderPacks(); renderPacksOpened(); };
+      tabs.appendChild(b);
+    });
+
+    const grid = document.getElementById('pack-grid');
+    grid.innerHTML = '';
+    set.packs.forEach(pack => {
+      const btn = document.createElement('button');
+      btn.className = 'pack-choice';
+      btn.onclick = () => startOpening(pack);
+
+      const img = document.createElement('img');
+      img.alt = pack + ' Pack';
+      const small = pack.toLowerCase();
+      const names = currentSet === 'base'
+        ? [`${pack}Pack`]
+        : [`${small}pack`, `${small}Pack`];
+      const types = currentSet === 'base' ? ['png', 'jpg'] : ['jpg', 'png'];
+      const paths = names.flatMap(name =>
+        types.map(type => encodeURI(`${set.dir}/${name}_${set.suffix}.${type}`)));
+
+      let attempt = 0;
+      img.onerror = () => {
+        attempt++;
+        if (attempt < paths.length) {
+          img.src = paths[attempt];
+        } else {
+          img.onerror = null;
+          img.style.background = '#1a1b25';
+          img.style.height = '220px';
+        }
+      };
+      img.src = paths[0];
+
+      const label = document.createElement('span');
+      label.textContent = pack;
+      btn.append(img, label);
+      grid.appendChild(btn);
+    });
   }
 
   async function loadFileList() {
@@ -649,8 +705,9 @@
     };
   }
 
-  function getTier(n) {
+  function getTier(n, setId = currentSet) {
     if (n <= 16) return 'holo';
+    if (setId === 'jungle') return n <= 32 ? 'rare' : n <= 48 ? 'uncommon' : 'common';
     if (n <= 22 || (n >= 70 && n <= 79)) return 'rare';
     if ((n >= 23 && n <= 42) || (n >= 80 && n <= 90) || n === 96) return 'uncommon';
     return 'common';
@@ -682,12 +739,16 @@
   }
 
   function buildPack() {
-    // 1 in 3 rare slots is a holo
-    const rare = Math.random() < 0.33 ? pickRandom(HOLOS, 1) : pickRandom(NONHOLO_R, 1);
-    const uncommons = pickRandom(UNCOMMONS, 3);
-    const commons   = pickRandom(COMMONS, 6);
-    const energy    = pickRandom(ENERGIES, 1);
-    // energy first, rare last (the big reveal)
+    const isBase = currentSet === 'base';
+    const cards = isBase ? CARDS : JUNGLE_CARDS;
+    const tier = t => cards.filter(c => getTier(c.n) === t && !(isBase && c.n >= 97));
+
+    // Base: 2 energy + 5 commons + 3 uncommons + 1 rare
+    // Jungle: 7 commons + 3 uncommons + 1 rare
+    const energy    = isBase ? pickRandom(ENERGIES, 2) : [];
+    const commons   = pickRandom(tier('common'), isBase ? 5 : 7);
+    const uncommons = pickRandom(tier('uncommon'), 3);
+    const rare      = pickRandom(tier(Math.random() < 1 / 3 ? 'holo' : 'rare'), 1);
     return [...energy, ...commons, ...uncommons, ...rare];
   }
 
@@ -713,9 +774,7 @@
   function renderPacksOpened() {
     document.getElementById('packs-opened').innerHTML =
       `Packs Opened<strong>${packsOpened.total || 0}</strong>` +
-      `Blastoise ${packsOpened.Blastoise || 0} · ` +
-      `Charizard ${packsOpened.Charizard || 0} · ` +
-      `Venusaur ${packsOpened.Venusaur || 0}`;
+      SET_INFO[currentSet].packs.map(p => `${p} ${packsOpened[p] || 0}`).join(' · ');
   }
 
   // ── Quick button (does whatever the current screen's main action is) ──
@@ -735,7 +794,10 @@
   function quickAction() {
     const onOpening = document.getElementById('opening-screen').style.display === 'flex';
     if (onOpening) nextCard();
-    else startOpening(lastPack);   // pack-select or summary: open another pack
+    else {
+      const packs = SET_INFO[currentSet].packs;
+      startOpening(packs[Math.floor(Math.random() * packs.length)]);
+    }
   }
 
   // ── Screens ─────────────────────────────────────────────────────────
@@ -776,7 +838,7 @@
     else if (rarity.tier === 'rare') disp.classList.add('rare');
 
     document.getElementById('card-name').textContent = label;
-    markOwned('base', card.n);
+    markOwned(currentSet, card.n);
     updateProgress();
 
     const badge = document.getElementById('rarity-badge');
@@ -835,7 +897,8 @@
   // ── Collection / Index ──────────────────────────────────────────────
   // To add a set later: push another object here with its own cards + folder
   const SETS = [
-    { id: 'base', name: 'Base Set', cards: CARDS }
+    { id: 'base',   name: 'Base Set', cards: CARDS },
+    { id: 'jungle', name: 'Jungle',   cards: JUNGLE_CARDS }
   ];
   let activeSet = 'base';
 
@@ -863,13 +926,10 @@
 
   // Overall progress: "Collected X of 102 cards"
   function updateProgress() {
-    const set   = SETS.find(s => s.id === 'base');
-    const owned = collection[set.id] || {};
-    const have  = set.cards.filter(c => owned[c.n]).length;
     document.getElementById('progress-label').textContent =
-      `Collected ${have} of ${set.cards.length} cards`;
+      `Card ${currentIdx + 1} of ${currentPack.length}`;
     document.getElementById('progress-fill').style.width =
-      `${(have / set.cards.length) * 100}%`;
+      `${((currentIdx + 1) / currentPack.length) * 100}%`;
   }
 
   // Pull saved collection from Neon on page load
@@ -912,7 +972,7 @@
       const img = document.createElement('img');
       img.loading = 'lazy';
       imgFallback(img, qty ? label : '?');
-      img.src = cardFilename(c.n, c.name);
+      img.src = cardFilename(c.n, c.name, set.id);
       img.alt = qty ? label : 'Unknown card';
       div.appendChild(img);
       const num = document.createElement('div');
@@ -930,6 +990,7 @@
   }
 
   function openIndex() {
+    activeSet = currentSet;
     renderIndex();
     document.getElementById('index-overlay').classList.remove('hidden');
     document.body.style.overflow = 'hidden';
@@ -945,6 +1006,7 @@
   });
 
   // init
+  renderPacks();
   renderPacksOpened();
   show('pack-select');
 </script>
